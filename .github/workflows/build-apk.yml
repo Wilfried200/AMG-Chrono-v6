@@ -1,0 +1,64 @@
+name: Build AMG Gaming Chrono APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Android project directory
+        run: |
+          if [ -f "settings.gradle" ]; then
+            echo "PROJECT_DIR=." >> $GITHUB_ENV
+          else
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Extraction de $ZIP_FILE..."
+              unzip -o "$ZIP_FILE" -d extracted_project
+              if [ -f "extracted_project/settings.gradle" ]; then
+                echo "PROJECT_DIR=extracted_project" >> $GITHUB_ENV
+              else
+                SUBDIR=$(find extracted_project -maxdepth 2 -name "settings.gradle" -exec dirname {} \; | head -n 1)
+                echo "PROJECT_DIR=$SUBDIR" >> $GITHUB_ENV
+              fi
+            else
+              echo "Erreur: ni settings.gradle ni archive .zip trouvee !"
+              exit 1
+            fi
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: cp app/build/outputs/apk/debug/app-debug.apk AMG-Gaming-Chrono-v6.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMG-Gaming-Chrono-v6-APK
+          path: ${{ env.PROJECT_DIR }}/AMG-Gaming-Chrono-v6.apk
+          retention-days: 30
